@@ -2,7 +2,7 @@
 
 **Compute Infrastructure Management Platform** for transactional CPU, memory and disk allocation and asynchronous instance lifecycle management. The provider simulates instance effects in PostgreSQL.
 
-[Architecture](docs/ARCHITECTURE.md) · [Engineering Case Study](docs/CASE-STUDY.md) · [Performance & Reliability](docs/TESTING.md) · [API Reference](docs/openapi.yaml)
+[Portfolio Website](https://vladisslav.github.io/ComputeHub-Platform/) · [Interactive Demo](https://vladisslav.github.io/ComputeHub-Platform/#getting-started) · [Architecture](docs/ARCHITECTURE.md) · [Engineering Case Study](docs/CASE-STUDY.md) · [Performance & Reliability](https://vladisslav.github.io/ComputeHub-Platform/#performance) · [API Reference](docs/openapi.yaml)
 
 [![Quality](https://github.com/vladisslav/ComputeHub-Platform/actions/workflows/quality.yml/badge.svg?branch=main)](https://github.com/vladisslav/ComputeHub-Platform/actions/workflows/quality.yml) [![Console and Pages](https://github.com/vladisslav/ComputeHub-Platform/actions/workflows/pages.yml/badge.svg?branch=main)](https://github.com/vladisslav/ComputeHub-Platform/actions/workflows/pages.yml)
 
