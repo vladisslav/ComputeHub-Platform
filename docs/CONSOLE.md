@@ -1,8 +1,8 @@
-# ComputeHub Portfolio and Console
+# ComputeHub Console
 
-One React and TypeScript frontend hosts the portfolio, the Interactive Demo and an optional local Live Console. The backend uses a simulated provider for instance effects.
+One React and TypeScript frontend hosts the project overview, the Interactive Demo and an optional local Live Console. The backend uses a simulated provider for instance effects.
 
-## Start the portfolio locally
+## Start ComputeHub locally
 
 From the checkout root, enter `console/` and use Node.js 24 and npm.
 
@@ -12,7 +12,7 @@ npm ci
 npm run dev:demo
 ```
 
-Open [Portfolio](http://127.0.0.1:5173/#portfolio) and choose **Open Interactive Demo**.
+Open [Project Overview](http://127.0.0.1:5173/#home) and choose **Open Interactive Demo**.
 
 ## Manage infrastructure
 
@@ -82,4 +82,4 @@ Open [the project-subpath preview](http://127.0.0.1:5173/ComputeHub-Platform/). 
 
 ## Console screenshots
 
-[English portfolio](screenshots/en/portfolio.png) · [Russian portfolio](screenshots/ru/portfolio.png) · [English operations](screenshots/en/operation-details.png) · [Russian operations](screenshots/ru/operation-details.png)
+[Project overview in English](screenshots/en/portfolio.png) · [Project overview in Russian](screenshots/ru/portfolio.png) · [English operations](screenshots/en/operation-details.png) · [Russian operations](screenshots/ru/operation-details.png)

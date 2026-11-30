@@ -1,6 +1,6 @@
 # Run the ComputeHub simulator
 
-For the browser-only route, open the [Portfolio and Console guide](CONSOLE.md). Follow this walkthrough to exercise the real REST API and PostgreSQL-backed simulated provider.
+For the browser-only route, open the [Console guide](CONSOLE.md). Follow this walkthrough to exercise the real REST API and PostgreSQL-backed simulated provider.
 
 Use a fresh PostgreSQL database you control and a dedicated login that owns only that database. Use the server's certificate hostname, public CA bundle, and a verified TLS route. Allow this login to create the domain and Minion schema objects in the disposable target. The demo creates synthetic records and leaves their history in that database. Install the locked dependencies below and run from the checkout root with Bash, OpenSSL, curl and jq. Ensure loopback port 3000 is free. The curl examples require version 7.76 or later.
 

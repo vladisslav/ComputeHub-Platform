@@ -2,7 +2,9 @@
 
 **Compute Infrastructure Management Platform** for transactional CPU, memory and disk allocation and asynchronous instance lifecycle management. The provider simulates instance effects in PostgreSQL.
 
-[Portfolio Website](https://vladisslav.github.io/ComputeHub-Platform/) · [Interactive Demo](https://vladisslav.github.io/ComputeHub-Platform/#getting-started) · [Architecture](docs/ARCHITECTURE.md) · [Engineering Case Study](docs/CASE-STUDY.md) · [Performance & Reliability](https://vladisslav.github.io/ComputeHub-Platform/#performance) · [API Reference](docs/openapi.yaml)
+**Current version:** v0.1.0 · **Project status:** Active development
+
+[Project Website](https://vladisslav.github.io/ComputeHub-Platform/) · [Interactive Demo](https://vladisslav.github.io/ComputeHub-Platform/#getting-started) · [Architecture](docs/ARCHITECTURE.md) · [Engineering Case Study](docs/CASE-STUDY.md) · [Performance & Reliability](https://vladisslav.github.io/ComputeHub-Platform/#performance) · [API Reference](docs/openapi.yaml)
 
 [![Quality](https://github.com/vladisslav/ComputeHub-Platform/actions/workflows/quality.yml/badge.svg?branch=main)](https://github.com/vladisslav/ComputeHub-Platform/actions/workflows/quality.yml) [![Console and Pages](https://github.com/vladisslav/ComputeHub-Platform/actions/workflows/pages.yml/badge.svg?branch=main)](https://github.com/vladisslav/ComputeHub-Platform/actions/workflows/pages.yml)
 
@@ -22,7 +24,7 @@ Recorded suites passed **445 Unit/HTTP checks**, **125 PostgreSQL integration ch
 
 The three ComputeHub services have combined **configured limits** of **512 MiB RAM and 1 vCPU**, excluding PostgreSQL. The workload describes the test input. Maximum throughput remains unmeasured. [Test conditions and recovery and reload limitations](docs/TESTING.md)
 
-## Try the Portfolio
+## Try ComputeHub
 
 From the checkout root with Node.js 24:
 
@@ -32,7 +34,7 @@ npm ci
 npm run dev:demo
 ```
 
-Open [Portfolio](http://127.0.0.1:5173/#portfolio) or jump to [Getting Started](http://127.0.0.1:5173/#getting-started). Use **Dashboard** to add a node, reserve and release resources, or create and manage an instance. Memory and disk use GiB in the management views. **Getting Started** also offers Quick Overview, Technical Demo and Developer Review. The browser demo uses synthetic data, with separate environments for independent management and guided scenarios. [Live Console setup](docs/CONSOLE.md#connect-live-console-locally) connects privately to a real REST backend.
+Open [Project Overview](http://127.0.0.1:5173/#home) or jump to [Getting Started](http://127.0.0.1:5173/#getting-started). Use **Dashboard** to add a node, reserve and release resources, or create and manage an instance. Memory and disk use GiB in the management views. **Getting Started** also offers Quick Overview, Technical Demo and Developer Review. The browser demo uses synthetic data, with separate environments for independent management and guided scenarios. [Live Console setup](docs/CONSOLE.md#connect-live-console-locally) connects privately to a real REST backend.
 
 [![Console Dashboard with quick actions and resource allocations](docs/screenshots/en/dashboard.png)](docs/screenshots/en/dashboard.png)
 

@@ -33,7 +33,7 @@ export default function Console({ simulation, live }: { simulation: SimulationCo
     setGeneration(value => value + 1)
   }
   const [workspaceOpened, setWorkspaceOpened] = useState(false)
-  const portfolio = /^#?portfolio(?:-(?:features|architecture|results|console|resources))?$/.test(hash) || !hash
+  const portfolio = /^(?:#home|#(?:overview|portfolio)(?:-(?:features|architecture|results|console|resources))?)$/.test(hash) || !hash
   useEffect(() => { if (!portfolio) setWorkspaceOpened(true) }, [portfolio])
   useEffect(() => { document.documentElement.lang = locale }, [locale])
   useEffect(() => { document.documentElement.dataset.theme = theme }, [theme])

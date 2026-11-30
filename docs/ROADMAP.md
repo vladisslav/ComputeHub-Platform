@@ -1,5 +1,7 @@
 # ComputeHub roadmap
 
+**Current version:** v0.1.0 · **Project status:** Active development
+
 ## Delivered capabilities
 
 | Area | Delivered |
@@ -8,7 +10,7 @@
 | Asynchronous lifecycle | PostgreSQL-backed simulator, durable outbox and Minion delivery, fenced leases, operation status and operator recovery |
 | Concurrency and resilience | Bounded database admission, explicit connection budgets, protected metrics, process recovery and database fault drills |
 | Quality and CI | Locked Perl dependencies, separate unit/HTTP and disposable PostgreSQL jobs, advisory coverage and source quality checks |
-| Portfolio and Console | Bilingual portfolio with three self-guided routes, six browser scenarios and a local Live REST adapter |
+| Website and Console | Bilingual project overview with three self-guided routes, six browser scenarios hosted on GitHub Pages and a local Live REST adapter |
 | Release and walkthrough | Published v0.1.0 image, private deployment smoke, reproducible loopback demo and local OpenAPI viewer |
 
 [Case study](CASE-STUDY.md) · [Test matrix](TESTING.md)
@@ -21,4 +23,4 @@
 
 [Deployment](DEPLOYMENT.md) · [Case study](CASE-STUDY.md#co-located-vps-verification)
 
-Hosted browser demo, real provider integration and high availability remain possible extensions. The current lifecycle uses a PostgreSQL-backed simulator. [Architecture](ARCHITECTURE.md)
+The current lifecycle uses a PostgreSQL-backed simulator. Integration with a real provider depends on renewable worker leases and reconciliation of provider state after interrupted requests. [Architecture](ARCHITECTURE.md)

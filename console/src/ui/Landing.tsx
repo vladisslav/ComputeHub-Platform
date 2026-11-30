@@ -20,7 +20,9 @@ export default function Landing({ hash, locale, theme, toggleLocale, toggleTheme
   const github = __COMPUTEHUB_REPOSITORY_URL__ || release
 
   useEffect(() => {
-    if (hash.startsWith('#portfolio-')) document.getElementById(hash.slice(1))?.scrollIntoView()
+    if (hash.startsWith('#portfolio-') || hash.startsWith('#overview-')) {
+      document.getElementById(hash.slice(1).replace(/^overview-/, 'portfolio-'))?.scrollIntoView()
+    }
     else window.scrollTo(0, 0)
   }, [hash])
 
@@ -35,9 +37,9 @@ export default function Landing({ hash, locale, theme, toggleLocale, toggleTheme
     <a className="skip" href="#portfolio-main" onClick={event => { event.preventDefault(); document.getElementById('portfolio-main')?.focus() }}>{t('Skip to content', 'Перейти к содержимому')}</a>
     <header className="portfolio-header">
       <div className="portfolio-header-inner">
-        <a className="brand" href="#portfolio"><span className="brand-mark"><Box size={23} strokeWidth={1.8} /></span><span className="brand-name">ComputeHub</span></a>
-        <nav aria-label={t('Portfolio sections', 'Разделы портфолио')}>
-          {nav.map(([label, id]) => <a key={id} href={'#portfolio-' + id}>{label}</a>)}
+        <a className="brand" href="#home"><span className="brand-mark"><Box size={23} strokeWidth={1.8} /></span><span className="brand-name">ComputeHub</span></a>
+        <nav aria-label={t('Project navigation', 'Разделы проекта')}>
+          {nav.map(([label, id]) => <a key={id} href={'#overview-' + id}>{label}</a>)}
         </nav>
         <div className="portfolio-controls">
           <button className="icon-button language" onClick={toggleLocale} aria-label={t('Switch to Russian', 'Переключить на английский')}>{locale.toUpperCase()}</button>
@@ -52,10 +54,11 @@ export default function Landing({ hash, locale, theme, toggleLocale, toggleTheme
           <div className="portfolio-intro">
             <h1 id="portfolio-title">ComputeHub</h1>
             <p className="portfolio-tagline">Compute Infrastructure<br className="portfolio-break" /> Management Platform</p>
+            <p className="portfolio-hint"><strong>{t('Current version: v0.1.0', 'Текущая версия: v0.1.0')}</strong> · {t('Project status: Active development', 'Статус проекта: активная разработка')}</p>
             <p className="portfolio-lede">{t('ComputeHub allocates compute resources and tracks instance operations. Built with Perl, Mojolicious and PostgreSQL, it keeps resource accounting consistent under contention and recovers interrupted work.', 'ComputeHub распределяет вычислительные ресурсы и отслеживает операции с экземплярами. Платформа на Perl, Mojolicious и PostgreSQL ведёт согласованный учёт ресурсов при одновременных запросах и восстанавливает прерванные задачи.')}</p>
             <div className="portfolio-actions">
               <a className="button primary" href="#getting-started">{t('Open Interactive Demo', 'Открыть интерактивное демо')}<ArrowRight size={18} /></a>
-              <a className="portfolio-inline-link" href="#portfolio-architecture">{t('See the architecture', 'Смотреть архитектуру')}<ArrowDown size={16} /></a>
+              <a className="portfolio-inline-link" href="#overview-architecture">{t('See the architecture', 'Смотреть архитектуру')}<ArrowDown size={16} /></a>
             </div>
             <p className="portfolio-hint">{t('Manage demo infrastructure or run six guided scenarios.', 'Управляйте демонстрационной инфраструктурой или пройдите шесть сценариев.')}</p>
           </div>

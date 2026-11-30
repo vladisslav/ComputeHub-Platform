@@ -84,7 +84,7 @@ export default function Workspace({ locale, theme, toggleLocale, toggleTheme, li
     <a className="skip" href="#main" onClick={event => { event.preventDefault(); document.getElementById('main')?.focus() }}>{t('Skip to content', 'Перейти к содержимому')}</a>
     <header className="topbar">
       <button className="icon-button menu-toggle" onClick={() => setMenu(value => !value)} aria-expanded={menu} aria-label={t('Navigation menu', 'Меню навигации')}><Menu size={20} /></button>
-      <a className="brand" href="#portfolio" aria-disabled={commands.modeLocked} onClick={event => { if (commands.modeLocked) event.preventDefault() }}><span className="brand-mark"><Box size={24} strokeWidth={1.8} /></span><span className="brand-name">ComputeHub<small>{t('Infrastructure Console', 'Консоль инфраструктуры')}</small></span></a>
+      <a className="brand" href="#home" aria-disabled={commands.modeLocked} onClick={event => { if (commands.modeLocked) event.preventDefault() }}><span className="brand-mark"><Box size={24} strokeWidth={1.8} /></span><span className="brand-name">ComputeHub<small>{t('Infrastructure Console', 'Консоль инфраструктуры')}</small></span></a>
       <div className="topbar-workspace"><Command size={14} /><span>{t('Workspace', 'Пространство')}</span><ChevronRight size={13} /><strong>{current[locale]}</strong></div>
       <div className="topbar-actions">
         {screen === 'scenarios' ? <span className="mode-pill"><span />{t('Guided simulation', 'Демонстрационный сценарий')}</span> : liveAvailable ? <div className="mode-switch" aria-label={t('Data source', 'Источник данных')}>
