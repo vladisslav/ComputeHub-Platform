@@ -1,0 +1,694 @@
+openapi: 3.1.0
+info:
+  title: ComputeHub Resource API
+  version: 1.0.0
+  description: Compute nodes, reservations, simulated instance lifecycle, and diagnostics. Resource quantities are expressed in vCPU and MiB.
+security:
+  - bearerAuth: []
+paths:
+  /health/live:
+    get:
+      operationId: getLiveness
+      summary: Check whether the HTTP process is alive
+      security: []
+      responses:
+        '200':
+          description: The HTTP process is responding
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status]
+                properties:
+                  status: {const: ok}
+              example: {status: ok}
+  /health/ready:
+    get:
+      operationId: getReadiness
+      summary: Check the application connection to PostgreSQL
+      description: The deployment keeps this route private.
+      security: []
+      responses:
+        '200':
+          description: PostgreSQL answered the readiness query
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status]
+                properties:
+                  status: {const: ok}
+              example: {status: ok}
+        '503':
+          description: PostgreSQL did not answer within the readiness budget
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status]
+                properties:
+                  status: {const: unavailable}
+              example: {status: unavailable}
+  /metrics:
+    get:
+      operationId: getMetrics
+      summary: Read the lifecycle metrics snapshot
+      responses:
+        '200':
+          description: Read-only Prometheus snapshot
+          content:
+            text/plain:
+              schema: {type: string}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '503':
+          description: Diagnostics unavailable within the scrape budget or resource authentication unconfigured
+          content:
+            text/plain:
+              schema: {type: string}
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+  /v1/nodes:
+    post:
+      operationId: registerNode
+      summary: Register a node as active
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/NodeCreate'}
+            example: {"name":"node-a","total":{"vcpu":8,"memory_mib":16384,"disk_mib":102400}}
+      responses:
+        '201':
+          description: Node registered
+          headers:
+            Location:
+              schema: {type: string, format: uri-reference}
+              example: /v1/nodes/637dc4a0-44ea-47e0-89cf-e0df23be5521
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Node'}
+              example: {"id":"637dc4a0-44ea-47e0-89cf-e0df23be5521","name":"node-a","availability":"active","total":{"vcpu":8,"memory_mib":16384,"disk_mib":102400},"allocated":{"vcpu":0,"memory_mib":0,"disk_mib":0},"available":{"vcpu":8,"memory_mib":16384,"disk_mib":102400},"created_at":"2026-11-26T10:00:00Z"}
+        '400': {$ref: '#/components/responses/InvalidInput'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '409': {$ref: '#/components/responses/NameConflict'}
+        '500': {$ref: '#/components/responses/InternalError'}
+        '503': {$ref: '#/components/responses/WriteUnavailable'}
+    get:
+      operationId: listNodes
+      summary: List nodes with their current resource usage
+      description: First page example is GET /v1/nodes?limit=1. Pass next_cursor as after for the next page.
+      parameters:
+        - $ref: '#/components/parameters/After'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: Page ordered by node ID
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/NodePage'}
+              example:
+                items:
+                  - {"id":"637dc4a0-44ea-47e0-89cf-e0df23be5521","name":"node-a","availability":"active","total":{"vcpu":8,"memory_mib":16384,"disk_mib":102400},"allocated":{"vcpu":2,"memory_mib":4096,"disk_mib":20480},"available":{"vcpu":6,"memory_mib":12288,"disk_mib":81920},"created_at":"2026-11-26T10:00:00Z"}
+                next_cursor: 637dc4a0-44ea-47e0-89cf-e0df23be5521
+        '400': {$ref: '#/components/responses/InvalidInput'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '500': {$ref: '#/components/responses/InternalError'}
+        '503': {$ref: '#/components/responses/ReadUnavailable'}
+  /v1/nodes/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: {$ref: '#/components/schemas/Uuid'}
+        example: 637dc4a0-44ea-47e0-89cf-e0df23be5521
+    get:
+      operationId: getNode
+      summary: Get a node and its current resource usage
+      responses:
+        '200':
+          description: Node found
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Node'}
+              examples:
+                active: {$ref: '#/components/examples/AllocatedNode'}
+        '400': {$ref: '#/components/responses/InvalidInput'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '500': {$ref: '#/components/responses/InternalError'}
+        '503': {$ref: '#/components/responses/ReadUnavailable'}
+    patch:
+      operationId: setNodeAvailability
+      summary: Change whether the node accepts reservations
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/NodeAvailability'}
+            example: {"availability":"disabled"}
+      responses:
+        '200':
+          description: Availability updated. Existing allocations are preserved.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Node'}
+              example: {"id":"637dc4a0-44ea-47e0-89cf-e0df23be5521","name":"node-a","availability":"disabled","total":{"vcpu":8,"memory_mib":16384,"disk_mib":102400},"allocated":{"vcpu":2,"memory_mib":4096,"disk_mib":20480},"available":{"vcpu":6,"memory_mib":12288,"disk_mib":81920},"created_at":"2026-11-26T10:00:00Z"}
+        '400': {$ref: '#/components/responses/InvalidInput'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '500': {$ref: '#/components/responses/InternalError'}
+        '503': {$ref: '#/components/responses/WriteUnavailable'}
+  /v1/reservations:
+    post:
+      operationId: createReservation
+      summary: Reserve resources on an explicit node
+      description: |
+        Supply a client-generated UUID. An exact replay compares the node, trimmed name,
+        and resource quantities with the original request. An exact replay of a held
+        reservation returns the existing record even if the node is now disabled.
+        A released UUID remains bound to its original record. Its name can be used with
+        a new UUID once the name is free and the node has capacity.
+
+        If the creation response is lost, look up the reservation by UUID and check its
+        fields before retrying. An initial 404 may mean that the original write is still
+        in flight. Use the original UUID and payload for any retry.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ReservationCreate'}
+            example: {"id":"d6c5892d-1a14-40e1-b401-ec459a336ab3","node_id":"637dc4a0-44ea-47e0-89cf-e0df23be5521","name":"vm-a","resources":{"vcpu":2,"memory_mib":4096,"disk_mib":20480}}
+      responses:
+        '200':
+          description: Exact replay of a reservation that still holds capacity
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Reservation'}
+              examples:
+                reserved: {$ref: '#/components/examples/HeldReservation'}
+        '201':
+          description: Resources reserved
+          headers:
+            Location:
+              schema: {type: string, format: uri-reference}
+              example: /v1/reservations/d6c5892d-1a14-40e1-b401-ec459a336ab3
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Reservation'}
+              examples:
+                reserved: {$ref: '#/components/examples/HeldReservation'}
+        '400': {$ref: '#/components/responses/InvalidInput'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409':
+          description: UUID conflict, released UUID, held name conflict, disabled node, or insufficient capacity
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+              examples:
+                identity:
+                  value: {"error":{"code":"reservation_id_conflict","message":"This reservation ID is associated with different request parameters."},"request_id":"req-111"}
+                released:
+                  value: {"error":{"code":"reservation_released","message":"This reservation ID has already been released. Use a new ID for a new reservation."},"request_id":"req-112"}
+                name: {$ref: '#/components/examples/NameTaken'}
+                disabled:
+                  value: {"error":{"code":"node_disabled","message":"The node is disabled."},"request_id":"req-103"}
+                capacity:
+                  value: {"error":{"code":"insufficient_capacity","message":"The node has insufficient capacity."},"request_id":"req-104"}
+        '500': {$ref: '#/components/responses/InternalError'}
+        '503': {$ref: '#/components/responses/ReservationCreateUnavailable'}
+    get:
+      operationId: listReservations
+      summary: List standalone reservations, including released reservations
+      description: Names can be reused after release, so a node and name filter can match multiple records. Use lookup by UUID to reconcile a write.
+      parameters:
+        - $ref: '#/components/parameters/After'
+        - $ref: '#/components/parameters/Limit'
+        - name: node_id
+          in: query
+          schema: {$ref: '#/components/schemas/Uuid'}
+          example: 637dc4a0-44ea-47e0-89cf-e0df23be5521
+        - name: name
+          in: query
+          schema: {$ref: '#/components/schemas/ResourceName'}
+          example: vm-a
+      responses:
+        '200':
+          description: Page ordered by reservation ID
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ReservationPage'}
+              examples:
+                sameName:
+                  value:
+                    items:
+                      - {"id":"7e6a9011-5ece-498a-95bf-b90bc4a1eb0b","node_id":"637dc4a0-44ea-47e0-89cf-e0df23be5521","name":"vm-a","state":"released","resources":{"vcpu":2,"memory_mib":4096,"disk_mib":20480},"created_at":"2026-11-26T09:55:00Z","released_at":"2026-11-26T09:56:00Z"}
+                      - {"id":"d6c5892d-1a14-40e1-b401-ec459a336ab3","node_id":"637dc4a0-44ea-47e0-89cf-e0df23be5521","name":"vm-a","state":"reserved","resources":{"vcpu":2,"memory_mib":4096,"disk_mib":20480},"created_at":"2026-11-26T10:01:00Z","released_at":null}
+                    next_cursor: null
+                empty:
+                  value: {"items":[],"next_cursor":null}
+        '400': {$ref: '#/components/responses/InvalidInput'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '500': {$ref: '#/components/responses/InternalError'}
+        '503': {$ref: '#/components/responses/ReadUnavailable'}
+  /v1/reservations/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: {$ref: '#/components/schemas/Uuid'}
+        example: d6c5892d-1a14-40e1-b401-ec459a336ab3
+    get:
+      operationId: getReservation
+      summary: Get a standalone reservation by UUID
+      responses:
+        '200':
+          description: Reservation found
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Reservation'}
+              examples:
+                reserved: {$ref: '#/components/examples/HeldReservation'}
+                released:
+                  value: {"id":"d6c5892d-1a14-40e1-b401-ec459a336ab3","node_id":"637dc4a0-44ea-47e0-89cf-e0df23be5521","name":"vm-a","state":"released","resources":{"vcpu":2,"memory_mib":4096,"disk_mib":20480},"created_at":"2026-11-26T10:01:00Z","released_at":"2026-11-26T10:02:00Z"}
+        '400': {$ref: '#/components/responses/InvalidInput'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '500': {$ref: '#/components/responses/InternalError'}
+        '503': {$ref: '#/components/responses/ReadUnavailable'}
+    delete:
+      operationId: releaseReservation
+      summary: Release a standalone reservation
+      description: Releases capacity held by a standalone reservation. The record retains its ID and history.
+      responses:
+        '204':
+          description: Reservation released or already released. Empty response body.
+        '400': {$ref: '#/components/responses/InvalidInput'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '500': {$ref: '#/components/responses/InternalError'}
+        '503': {$ref: '#/components/responses/WriteUnavailable'}
+  /v1/instances:
+    get:
+      operationId: listInstances
+      summary: List lifecycle-managed instances
+      parameters:
+        - $ref: '#/components/parameters/After'
+        - $ref: '#/components/parameters/Limit'
+        - {name: node_id, in: query, schema: {$ref: '#/components/schemas/Uuid'}}
+        - {name: name, in: query, schema: {$ref: '#/components/schemas/ResourceName'}}
+      responses:
+        '200':
+          description: A page of managed instances
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/InstancePage'}
+        '400': {$ref: '#/components/responses/InvalidInput'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '500': {$ref: '#/components/responses/InternalError'}
+        '503': {$ref: '#/components/responses/ReadUnavailable'}
+    post:
+      operationId: provisionInstance
+      summary: Reserve capacity and provision a simulated instance
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/InstanceCreate'}
+            example:
+              node_id: 637dc4a0-44ea-47e0-89cf-e0df23be5521
+              name: example-vm
+              resources: {vcpu: 2, memory_mib: 2048, disk_mib: 10240}
+      responses:
+        '202': {$ref: '#/components/responses/LifecycleAccepted'}
+        '400': {$ref: '#/components/responses/InvalidInput'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/LifecycleConflict'}
+        '500': {$ref: '#/components/responses/InternalError'}
+        '503': {$ref: '#/components/responses/LifecycleUnavailable'}
+  /v1/instances/{id}:
+    parameters:
+      - $ref: '#/components/parameters/LifecycleId'
+    get:
+      operationId: getInstance
+      summary: Get a lifecycle-managed instance
+      responses:
+        '200':
+          description: Managed instance
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Instance'}
+        '400': {$ref: '#/components/responses/InvalidInput'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '500': {$ref: '#/components/responses/InternalError'}
+        '503': {$ref: '#/components/responses/ReadUnavailable'}
+    delete:
+      operationId: deleteInstance
+      summary: Schedule asynchronous deletion and release on confirmation
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '202': {$ref: '#/components/responses/LifecycleAccepted'}
+        '400': {$ref: '#/components/responses/InvalidInput'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/LifecycleConflict'}
+        '500': {$ref: '#/components/responses/InternalError'}
+        '503': {$ref: '#/components/responses/LifecycleUnavailable'}
+  /v1/instances/{id}/actions:
+    post:
+      operationId: instanceAction
+      summary: Schedule start, stop, or reboot
+      parameters:
+        - $ref: '#/components/parameters/LifecycleId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [action]
+              properties:
+                action: {type: string, enum: [start, stop, reboot]}
+            example: {action: start}
+      responses:
+        '202': {$ref: '#/components/responses/LifecycleAccepted'}
+        '400': {$ref: '#/components/responses/InvalidInput'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/LifecycleConflict'}
+        '500': {$ref: '#/components/responses/InternalError'}
+        '503': {$ref: '#/components/responses/LifecycleUnavailable'}
+  /v1/operations/{id}:
+    get:
+      operationId: getOperation
+      summary: Poll the durable status of a lifecycle operation
+      parameters:
+        - $ref: '#/components/parameters/LifecycleId'
+      responses:
+        '200':
+          description: Lifecycle operation status
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/LifecycleOperation'}
+        '400': {$ref: '#/components/responses/InvalidInput'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '500': {$ref: '#/components/responses/InternalError'}
+        '503': {$ref: '#/components/responses/ReadUnavailable'}
+components:
+  securitySchemes:
+    bearerAuth: {type: http, scheme: bearer}
+  parameters:
+    LifecycleId:
+      name: id
+      in: path
+      required: true
+      schema: {$ref: '#/components/schemas/Uuid'}
+    IdempotencyKey:
+      in: header
+      name: Idempotency-Key
+      required: true
+      description: Reuse the same key and canonical payload to recover the original operation. A key is retained with its accepted operation.
+      schema: {type: string, pattern: '^[!-~]{1,128}$'}
+    After:
+      name: after
+      in: query
+      description: Continue strictly after this ID while keeping the same filters.
+      schema: {$ref: '#/components/schemas/Uuid'}
+      example: 637dc4a0-44ea-47e0-89cf-e0df23be5521
+    Limit:
+      name: limit
+      in: query
+      schema: {type: integer, minimum: 1, maximum: 100, default: 50}
+      example: 1
+  schemas:
+    InstanceCreate:
+      type: object
+      additionalProperties: false
+      required: [node_id, name, resources]
+      properties:
+        node_id: {$ref: '#/components/schemas/Uuid'}
+        name: {$ref: '#/components/schemas/ResourceName'}
+        resources: {$ref: '#/components/schemas/PositiveResources'}
+    Instance:
+      type: object
+      additionalProperties: false
+      required: [id, node_id, name, state, resources, created_at, released_at]
+      properties:
+        id: {$ref: '#/components/schemas/Uuid'}
+        node_id: {$ref: '#/components/schemas/Uuid'}
+        name: {$ref: '#/components/schemas/ResourceName'}
+        state:
+          type: string
+          enum: [provisioning, stopped, starting, running, stopping, rebooting, deleting, error, released]
+        resources: {$ref: '#/components/schemas/PositiveResources'}
+        created_at: {type: string, format: date-time}
+        released_at: {type: [string, 'null'], format: date-time}
+    InstancePage:
+      type: object
+      required: [items, next_cursor]
+      properties:
+        items: {type: array, items: {$ref: '#/components/schemas/Instance'}}
+        next_cursor: {$ref: '#/components/schemas/NextCursor'}
+    LifecycleOperation:
+      type: object
+      required: [id, instance_id, action, status, attempts, error_code, created_at, updated_at, completed_at]
+      properties:
+        id: {$ref: '#/components/schemas/Uuid'}
+        instance_id: {$ref: '#/components/schemas/Uuid'}
+        action: {type: string, enum: [provision, start, stop, reboot, delete]}
+        status: {type: string, enum: [pending, running, succeeded, failed]}
+        attempts: {type: integer, minimum: 0, maximum: 3}
+        error_code: {type: [string, 'null']}
+        created_at: {type: string, format: date-time}
+        updated_at: {type: string, format: date-time}
+        completed_at: {type: [string, 'null'], format: date-time}
+    Uuid: {type: string, format: uuid}
+    ResourceName:
+      type: string
+      minLength: 1
+      maxLength: 100
+      pattern: '[^ ]'
+      not: {pattern: '\u0000'}
+      description: Names contain at least one character other than an ASCII space. Leading and trailing ASCII spaces are trimmed. PostgreSQL text fields exclude the NUL character.
+    Availability: {type: string, enum: [active, disabled]}
+    PositiveQuantity: {type: integer, minimum: 1, maximum: 2147483647}
+    Quantity: {type: integer, minimum: 0, maximum: 2147483647}
+    PositiveResources:
+      type: object
+      additionalProperties: false
+      required: [vcpu, memory_mib, disk_mib]
+      properties:
+        vcpu: {$ref: '#/components/schemas/PositiveQuantity'}
+        memory_mib: {$ref: '#/components/schemas/PositiveQuantity'}
+        disk_mib: {$ref: '#/components/schemas/PositiveQuantity'}
+    ResourceUsage:
+      type: object
+      additionalProperties: false
+      required: [vcpu, memory_mib, disk_mib]
+      properties:
+        vcpu: {$ref: '#/components/schemas/Quantity'}
+        memory_mib: {$ref: '#/components/schemas/Quantity'}
+        disk_mib: {$ref: '#/components/schemas/Quantity'}
+    NodeCreate:
+      type: object
+      additionalProperties: false
+      required: [name, total]
+      properties:
+        name: {$ref: '#/components/schemas/ResourceName'}
+        total: {$ref: '#/components/schemas/PositiveResources'}
+    NodeAvailability:
+      type: object
+      additionalProperties: false
+      required: [availability]
+      properties:
+        availability: {$ref: '#/components/schemas/Availability'}
+    Node:
+      type: object
+      additionalProperties: false
+      required: [id, name, availability, total, allocated, available, created_at]
+      properties:
+        id: {$ref: '#/components/schemas/Uuid'}
+        name: {$ref: '#/components/schemas/ResourceName'}
+        availability: {$ref: '#/components/schemas/Availability'}
+        total: {$ref: '#/components/schemas/PositiveResources'}
+        allocated: {$ref: '#/components/schemas/ResourceUsage'}
+        available:
+          $ref: '#/components/schemas/ResourceUsage'
+          description: Total minus allocated, including for disabled nodes.
+        created_at: {type: string, format: date-time}
+    ReservationCreate:
+      type: object
+      additionalProperties: false
+      required: [id, node_id, name, resources]
+      properties:
+        id:
+          $ref: '#/components/schemas/Uuid'
+          description: Client-generated UUID for this reservation, stable across retries.
+        node_id: {$ref: '#/components/schemas/Uuid'}
+        name: {$ref: '#/components/schemas/ResourceName'}
+        resources: {$ref: '#/components/schemas/PositiveResources'}
+    Reservation:
+      type: object
+      additionalProperties: false
+      required: [id, node_id, name, state, resources, created_at, released_at]
+      properties:
+        id: {$ref: '#/components/schemas/Uuid'}
+        node_id: {$ref: '#/components/schemas/Uuid'}
+        name: {$ref: '#/components/schemas/ResourceName'}
+        state: {type: string, enum: [reserved, released]}
+        resources: {$ref: '#/components/schemas/PositiveResources'}
+        created_at: {type: string, format: date-time}
+        released_at: {type: [string, 'null'], format: date-time}
+      if:
+        properties:
+          state: {const: released}
+      then:
+        properties:
+          released_at: {type: string}
+      else:
+        properties:
+          released_at: {type: 'null'}
+    NextCursor:
+      type: [string, 'null']
+      format: uuid
+      description: Last returned ID when a further page exists. Null on the last page.
+    NodePage:
+      type: object
+      additionalProperties: false
+      required: [items, next_cursor]
+      properties:
+        items: {type: array, items: {$ref: '#/components/schemas/Node'}}
+        next_cursor: {$ref: '#/components/schemas/NextCursor'}
+    ReservationPage:
+      type: object
+      additionalProperties: false
+      required: [items, next_cursor]
+      properties:
+        items: {type: array, items: {$ref: '#/components/schemas/Reservation'}}
+        next_cursor: {$ref: '#/components/schemas/NextCursor'}
+    ErrorResponse:
+      type: object
+      additionalProperties: false
+      required: [error, request_id]
+      properties:
+        error:
+          type: object
+          additionalProperties: false
+          required: [code, message]
+          properties:
+            code: {type: string}
+            message: {type: string}
+        request_id: {type: string, description: Matches the X-Request-ID response header.}
+  examples:
+    AllocatedNode:
+      value: {"id":"637dc4a0-44ea-47e0-89cf-e0df23be5521","name":"node-a","availability":"active","total":{"vcpu":8,"memory_mib":16384,"disk_mib":102400},"allocated":{"vcpu":2,"memory_mib":4096,"disk_mib":20480},"available":{"vcpu":6,"memory_mib":12288,"disk_mib":81920},"created_at":"2026-11-26T10:00:00Z"}
+    HeldReservation:
+      value: {"id":"d6c5892d-1a14-40e1-b401-ec459a336ab3","node_id":"637dc4a0-44ea-47e0-89cf-e0df23be5521","name":"vm-a","state":"reserved","resources":{"vcpu":2,"memory_mib":4096,"disk_mib":20480},"created_at":"2026-11-26T10:01:00Z","released_at":null}
+    NameTaken:
+      value: {"error":{"code":"name_conflict","message":"The name is already in use."},"request_id":"req-102"}
+    DbBusy:
+      value: {"error":{"code":"db_busy","message":"The database is busy."},"request_id":"req-105"}
+    DbUnavailable:
+      value: {"error":{"code":"db_unavailable","message":"The database is unavailable."},"request_id":"req-106"}
+    AuthUnconfigured:
+      value: {"error":{"code":"auth_unconfigured","message":"Resource authentication is unavailable."},"request_id":"req-108"}
+  responses:
+    LifecycleAccepted:
+      description: Durable lifecycle operation accepted. An exact replay returns its original identifiers.
+      headers:
+        Location:
+          required: true
+          schema: {type: string}
+          example: /v1/operations/5f1aa442-a99c-41bf-939e-fcd00a099508
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [instance_id, operation_id]
+            properties:
+              instance_id: {$ref: '#/components/schemas/Uuid'}
+              operation_id: {$ref: '#/components/schemas/Uuid'}
+    LifecycleConflict:
+      description: Idempotency key, state, operation, capacity, or name conflict
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/ErrorResponse'}
+    LifecycleUnavailable:
+      description: Database unavailable or busy, authentication unavailable, or unknown write outcome. Replay with the original Idempotency-Key after an unknown outcome.
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/ErrorResponse'}
+    InvalidInput:
+      description: Invalid path, query parameters, or JSON body
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/ErrorResponse'}
+          example: {"error":{"code":"invalid_input","message":"The request is invalid."},"request_id":"req-100"}
+    Unauthorized:
+      description: Missing or invalid bearer token
+      headers:
+        WWW-Authenticate:
+          schema: {type: string}
+          example: Bearer
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/ErrorResponse'}
+          example: {"error":{"code":"unauthorized","message":"A valid bearer token is required."},"request_id":"req-101"}
+    NotFound:
+      description: Unknown node or reservation
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/ErrorResponse'}
+          example: {"error":{"code":"not_found","message":"The resource was not found."},"request_id":"req-109"}
+    NameConflict:
+      description: The name is already in use
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/ErrorResponse'}
+          examples:
+            name: {$ref: '#/components/examples/NameTaken'}
+    InternalError:
+      description: Unexpected internal error
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/ErrorResponse'}
+          example: {"error":{"code":"internal_error","message":"An internal error occurred."},"request_id":"req-110"}
+    ReadUnavailable:
+      description: Database busy or unavailable, or resource authentication unconfigured
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/ErrorResponse'}
+          examples:
+            busy: {$ref: '#/components/examples/DbBusy'}
+            database: {$ref: '#/components/examples/DbUnavailable'}
+            auth: {$ref: '#/components/examples/AuthUnconfigured'}
+    WriteUnavailable:
+      description: Database busy or unavailable, write outcome unknown, or resource authentication unconfigured
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/ErrorResponse'}
+          examples:
+            busy: {$ref: '#/components/examples/DbBusy'}
+            database: {$ref: '#/components/examples/DbUnavailable'}
+            auth: {$ref: '#/components/examples/AuthUnconfigured'}
+            unknown:
+              value: {"error":{"code":"write_outcome_unknown","message":"The write outcome could not be confirmed. Check the resource before retrying."},"request_id":"req-107"}
+    ReservationCreateUnavailable:
+      description: Database busy or unavailable, reservation outcome unknown, or resource authentication unconfigured
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/ErrorResponse'}
+          examples:
+            busy: {$ref: '#/components/examples/DbBusy'}
+            database: {$ref: '#/components/examples/DbUnavailable'}
+            auth: {$ref: '#/components/examples/AuthUnconfigured'}
+            unknown:
+              value: {"error":{"code":"write_outcome_unknown","message":"Check the reservation by UUID before retrying. Reuse the original UUID and request parameters."},"request_id":"req-113"}

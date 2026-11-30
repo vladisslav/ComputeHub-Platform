@@ -1,0 +1,147 @@
+#!/usr/bin/env perl
+use v5.42;
+use Cwd qw(getcwd);
+use Devel::Cover::DB;
+
+my ($lane, $directory) = @ARGV;
+die "Usage: perl script/report_coverage (unit-http|postgres) coverage-directory\n"
+    unless @ARGV == 2 && ($lane eq 'unit-http' || $lane eq 'postgres');
+
+# Use the checkout inventory so files outside the tracked application cannot enter its denominator.
+sub tracked_files (@paths) {
+    open my $files, '-|', 'git', 'ls-files', '-z', '--', @paths
+        or die "Unable to list tracked files\n";
+    local $/ = "\0";
+    my @files = <$files>;
+    close $files or die "Unable to list tracked files\n";
+    chomp @files;
+    return @files;
+}
+
+my @modules = sort grep {/\.pm\z/} tracked_files('lib/ComputeHub.pm', 'lib/ComputeHub/');
+die "No tracked application modules found\n" unless @modules;
+
+my (@expected, @limits);
+if ($lane eq 'unit-http') {
+    @expected = sort grep {/\.t\z/} tracked_files('t/unit/', 't/http/');
+    @limits = (
+        'HTTP database executor and readiness callback children have unverified coverage.',
+        'Executor exit and orphan scenarios and test subprocesses have unverified coverage.',
+        'Production PostgreSQL and Minion worker paths are outside this lane.',
+    );
+} else {
+    @expected = (
+        (map { "t/integration/$_" } qw(migrations.t resources.t lifecycle.t lifecycle_minion.t)),
+        'script/test_postgres_ci',
+    );
+    @limits = (
+        'Forked reservation and lifecycle race participants and database executor or diagnostic children have unverified coverage.',
+        'The Minion integration test runs the job inline. Coverage of a real Minion worker is outside this lane.',
+    );
+}
+
+my ($database, %entries, %processes, $outside_scope, $unexpected_runs);
+$outside_scope = $unexpected_runs = 0;
+if (-d $directory) {
+    # Each instrumented interpreter writes separately. The locked tool merges completed dumps.
+    $database = Devel::Cover::DB->new(db => $directory)->merge_runs;
+    my %tracked = map { $_ => 1 } @modules;
+    for my $file ($database->cover->items) {
+        if ($tracked{$file}) {
+            $entries{$file} = 1;
+        } else {
+            ++$outside_scope;
+        }
+    }
+
+    my $checkout = getcwd();
+    my %expected = map { $_ => 1 } @expected;
+    for my $run ($database->runs) {
+        my $entrypoint = $run->run // '';
+        $entrypoint =~ s{\A(?:\Q$checkout\E/|\./)}{};
+        if ($expected{$entrypoint}) {
+            ++$processes{$entrypoint};
+        } else {
+            ++$unexpected_runs;
+        }
+    }
+    $database->calculate_summary(files => [sort keys %entries], statement => 1, branch => 1)
+        if %entries;
+}
+
+say "### Advisory statement and branch coverage ($lane)";
+say '';
+say 'Counts are covered/observed. Branch counts refer to outcomes. Missing counters have no inferred denominator.';
+say 'The report excludes tests, dependencies, entry scripts and SQL. Optional process, fault, load and reload drills are outside the required lanes.';
+say '';
+say '| Observed application module | Statements | Branch outcomes |';
+say '| --- | ---: | ---: |';
+
+my (@unobserved, %totals);
+for my $file (@modules) {
+    my $statement = $entries{$file} ? $database->summary($file, 'statement') : undef;
+    my $branch = $entries{$file} ? $database->summary($file, 'branch') : undef;
+    if (!$statement && !$branch) {
+        push @unobserved, $file;
+        next;
+    }
+
+    my @counts;
+    for my $metric (['statement', $statement], ['branch', $branch]) {
+        my ($name, $data) = @$metric;
+        if ($data) {
+            $totals{$name}{covered} += $data->{covered} // 0;
+            $totals{$name}{total} += $data->{total} // 0;
+            push @counts, ($data->{covered} // 0) . '/' . ($data->{total} // 0);
+        } else {
+            push @counts, '-';
+        }
+    }
+    say '| `', $file, '` | ', join(' | ', @counts), ' |';
+}
+
+my $observed = @modules - @unobserved;
+say '';
+say "Observed application modules: $observed/", scalar @modules, '.';
+for my $metric (qw(statement branch)) {
+    my $count = $totals{$metric};
+    say "Observed $metric counters: ", ($count ? "$count->{covered}/$count->{total}" : 'unavailable'), '.';
+}
+say "Recorded source files excluded by the tracked application inventory: $outside_scope.";
+say '';
+say @unobserved ? 'Unobserved application modules:' : 'Unobserved application modules: none.';
+say "- `$_`" for @unobserved;
+
+say '';
+say 'Process data and limitations:';
+# A fork can inherit the parent entrypoint. The recorded name alone cannot identify a child.
+for my $entrypoint (@expected) {
+    my $records = $processes{$entrypoint} // 0;
+    my $detail = $records > 1 ? ' (additional records have unverified origin)' : '';
+    say "- `$entrypoint`: $records matching records$detail";
+}
+say "- Coverage records with unexpected or missing entrypoints: $unexpected_runs (origin unverified).";
+say '- Module counts use available data. Matching entrypoints cannot confirm coverage of a subprocess.';
+say "- $_" for @limits;
+
+exit($observed ? 0 : 1);
+
+__END__
+
+=head1 NAME
+
+report_coverage - Summarize observed ComputeHub coverage for one required test lane
+
+=head1 SYNOPSIS
+
+ perl -S carton exec -- perl script/report_coverage unit-http /path/to/coverage-db
+ perl -S carton exec -- perl script/report_coverage postgres /path/to/coverage-db
+
+=head1 DESCRIPTION
+
+Run from the repository root after instrumenting the selected lane. Merges
+per-process Devel::Cover dumps into the supplied database and writes a Markdown
+report to standard output. Returns 1 if no application counters are available.
+The report is advisory and does not establish test or subprocess success.
+
+=cut

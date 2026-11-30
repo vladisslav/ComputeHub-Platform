@@ -1,0 +1,15 @@
+.guide-entry { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.guide-entry section { min-width: 0; }
+.scenario-technical { margin: 10px 15px; color: var(--muted); }
+.scenario-technical summary, .scenario-step-details summary { cursor: pointer; color: var(--accent); font-size: 12px; }
+.scenario-technical p, .scenario-step-details p { margin-top: 8px; }
+.scenario-conclusion { margin: 0 14px; border: 1px solid var(--line); border-radius: 8px; background: var(--raised); }
+.scenario-conclusion .panel-foot { border-top: 0; }
+.scenario-conclusion p { padding: 0 12px 10px; margin: 0; }
+.scenario-conclusion.passed { background: var(--green-bg); color: var(--green); }
+.scenario-conclusion.failed { background: var(--red-bg); color: var(--red); }
+.portfolio-evidence .portfolio-container-limits { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: baseline; margin-top: 15px; padding: 12px 16px; border: 1px solid var(--line); border-radius: 8px; background: var(--raised); }
+.portfolio-container-limits dt { color: var(--muted); }
+.portfolio-container-limits dd { margin: 0; }
+.portfolio-container-limits dd strong { color: var(--text); margin-right: 8px; }
+@media (max-width: 700px) { .guide-entry { grid-template-columns: minmax(0, 1fr); } }

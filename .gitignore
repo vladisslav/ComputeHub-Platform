@@ -1,0 +1,28 @@
+# Local credentials and environment
+.env
+.env.*
+!.env.example
+*.key
+*.pem
+*.p12
+*.pfx
+*.jks
+*.keystore
+credentials.json
+secrets.json
+/secrets/
+.ssh/
+.aws/
+.npmrc
+id_rsa*
+id_ed25519*
+
+# Local dependencies and generated output
+node_modules/
+dist/
+coverage/
+local/
+*.log
+*.bak
+*.tmp
+.DS_Store

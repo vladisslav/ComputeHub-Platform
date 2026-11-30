@@ -1,0 +1,19 @@
+# Allow only the inputs used by the release and verification targets.
+**
+!Dockerfile
+!.dockerignore
+!cpanfile
+!cpanfile.snapshot
+!lib/ComputeHub.pm
+!lib/ComputeHub/**/*.pm
+!migrations/schema.sql
+!script/compute_hub
+!script/compute_hub_hypnotoad
+!script/test_postgres_ci
+!t/unit/*.t
+!t/http/*.t
+!t/lib/ComputeHub/Test/*.pm
+
+# Keep environment files excluded even beneath the source paths above.
+**/.env
+**/.env.*

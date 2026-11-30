@@ -1,0 +1,72 @@
+x-runtime-environment: &runtime-environment
+  MOJO_MODE: production
+  DB_SSLMODE: verify-full
+  DB_SSLROOTCERT: /run/compute-hub-postgres-ca.pem
+  TMPDIR: /tmp
+  MOJO_TMPDIR: /tmp
+
+x-runtime: &runtime
+  image: "${COMPUTEHUB_RELEASE_IMAGE:?Set the release image reference}"
+  user: "10001:10001"
+  init: true
+  restart: unless-stopped
+  stop_signal: SIGTERM
+  # Allow the 30-second simulator lease plus shutdown overhead pending drain tests.
+  stop_grace_period: 45s
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+  # Docker creates an independent mount in each service for PID state and scratch files.
+  tmpfs:
+    - /tmp:size=64m,uid=10001,gid=10001,mode=0700,noexec,nosuid,nodev
+  volumes:
+    - type: bind
+      source: "${COMPUTEHUB_PG_CA_FILE:?Set the PostgreSQL public CA bundle path}"
+      target: /run/compute-hub-postgres-ca.pem
+      read_only: true
+      bind:
+        create_host_path: false
+  environment: *runtime-environment
+  logging:
+    driver: local
+    options:
+      max-size: "10m"
+      max-file: "3"
+
+# Pass only the image reference and runtime file paths through Compose interpolation.
+# Each service runtime file supplies the service's database role, verified
+# hostname, and independent MOJO_SECRET and API_TOKEN values required
+# by production startup. Use literal KEY=value entries with Compose raw format.
+services:
+  app:
+    <<: *runtime
+    env_file:
+      - path: "${COMPUTEHUB_APP_ENV_FILE:?Set the app runtime env-file path}"
+        format: raw
+    environment:
+      <<: *runtime-environment
+      # Preserve the locked Mojolicious 9.54 parser limits despite runtime input.
+      MOJO_MAX_MESSAGE_SIZE: "16777216"
+      MOJO_MAX_LINE_SIZE: "8192"
+      MOJO_MAX_LINES: "100"
+      MOJO_MAX_BUFFER_SIZE: "262144"
+      MOJO_MAX_LEFTOVER_SIZE: "262144"
+    expose: ["3000"]
+    # Hypnotoad drains on QUIT. Allow its default 120-second worker timeout plus
+    # supervisor cleanup before Docker forces the stop.
+    stop_signal: SIGQUIT
+    stop_grace_period: 130s
+
+  dispatcher:
+    <<: *runtime
+    command: ["perl", "script/compute_hub", "lifecycle_dispatch"]
+    env_file:
+      - path: "${COMPUTEHUB_DISPATCHER_ENV_FILE:?Set the dispatcher runtime env-file path}"
+        format: raw
+
+  worker:
+    <<: *runtime
+    command: ["perl", "script/compute_hub", "lifecycle_worker", "--jobs", "2"]
+    env_file:
+      - path: "${COMPUTEHUB_WORKER_ENV_FILE:?Set the worker runtime env-file path}"
+        format: raw

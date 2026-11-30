@@ -1,0 +1,133 @@
+name: Quality
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  CARTON_URL: https://cpan.metacpan.org/authors/id/M/MI/MIYAGAWA/Carton-v1.0.35.tar.gz
+  CARTON_SHA256: 9c4558ca97cd08b69fdfb52b28c3ddc2043ef52f0627b90e53d05a4087344175
+
+jobs:
+  unit-http:
+    name: Unit and HTTP
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Verify native build prerequisites
+        run: |
+          if [[ "$(dpkg-query -W -f='${Status}' libpq-dev 2>/dev/null)" != 'install ok installed' ]]; then
+            sudo apt-get update
+            sudo apt-get install --yes --no-install-recommends libpq-dev
+          fi
+          printf 'Runner image: %s %s (%s)\n' "${ImageOS:-unknown}" "${ImageVersion:-unknown}" "$(uname -m)"
+          gcc --version
+          make --version
+          pg_config --version
+          test -r "$(pg_config --includedir)/libpq-fe.h"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: shogo82148/actions-setup-perl@eebc5c886de14ebbfcd2493d49a12007d2c30477 # v1.44.5
+        with:
+          perl-version: '5.42.0'
+          multi-thread: false
+          enable-modules-cache: false
+      - name: Install locked dependencies
+        run: |
+          perl -e 'use Config; die "Expected non-threaded Perl 5.42.0\n" if $^V != v5.42.0 || $Config{useithreads}'
+          perl -V:version -V:useithreads
+          carton_archive="$RUNNER_TEMP/Carton-v1.0.35.tar.gz"
+          curl --fail --silent --show-error --location --retry 3 --max-time 60 --output "$carton_archive" "$CARTON_URL"
+          printf '%s  %s\n' "$CARTON_SHA256" "$carton_archive" | sha256sum --check
+          unset PERL5LIB
+          perl -S cpanm --notest --reinstall "$carton_archive"
+          active_perl_bin="$(perl -MConfig -e 'print $Config{installbin}')"
+          test -x "$active_perl_bin/carton"
+          export PATH="$active_perl_bin:$PATH"
+          printf '%s\n' "$active_perl_bin" >> "$GITHUB_PATH"
+          printf '%s\n' 'PERL5LIB=' >> "$GITHUB_ENV"
+          perl -MCarton -MConfig -e 'die "Unexpected Carton module path\n" unless $INC{"Carton.pm"} eq "$Config{installsitelib}/Carton.pm"'
+          test "$(perl -S carton --version)" = 'carton v1.0.35'
+          perl -S carton --version
+          perl -S carton install --deployment
+      - name: Check application with Perl::Critic
+        run: |
+          perl -S carton exec -- perl -S perlcritic --version
+          perl -S carton exec -- perl -S perlcritic --profile .perlcriticrc --only lib/ComputeHub.pm lib/ComputeHub
+      - name: Run unit and HTTP tests
+        run: |
+          export DEVEL_COVER_OPTIONS="-db,$RUNNER_TEMP/unit-http-cover,-coverage,statement,branch,-select,^lib/ComputeHub(?:[.]pm|/.*[.]pm)$,-ignore,.,-silent,1,-summary,0"
+          perl -S carton exec -- prove -lr --exec 'perl -Ilib -MDevel::Cover' t/unit t/http
+      - name: Report advisory coverage
+        if: success() || failure()
+        timeout-minutes: 2
+        continue-on-error: true
+        run: |
+          if ! perl -S carton exec -- perl script/report_coverage unit-http "$RUNNER_TEMP/unit-http-cover" | tee -a "$GITHUB_STEP_SUMMARY"; then
+            printf '%s\n' 'Advisory coverage data or report unavailable.' | tee -a "$GITHUB_STEP_SUMMARY"
+          fi
+
+  postgres:
+    name: PostgreSQL integration
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Verify native build prerequisites
+        run: |
+          if [[ "$(dpkg-query -W -f='${Status}' libpq-dev 2>/dev/null)" != 'install ok installed' ]]; then
+            sudo apt-get update
+            sudo apt-get install --yes --no-install-recommends libpq-dev
+          fi
+          printf 'Runner image: %s %s (%s)\n' "${ImageOS:-unknown}" "${ImageVersion:-unknown}" "$(uname -m)"
+          gcc --version
+          make --version
+          pg_config --version
+          test -r "$(pg_config --includedir)/libpq-fe.h"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: shogo82148/actions-setup-perl@eebc5c886de14ebbfcd2493d49a12007d2c30477 # v1.44.5
+        with:
+          perl-version: '5.42.0'
+          multi-thread: false
+          enable-modules-cache: false
+      - name: Install locked dependencies
+        run: |
+          perl -e 'use Config; die "Expected non-threaded Perl 5.42.0\n" if $^V != v5.42.0 || $Config{useithreads}'
+          perl -V:version -V:useithreads
+          carton_archive="$RUNNER_TEMP/Carton-v1.0.35.tar.gz"
+          curl --fail --silent --show-error --location --retry 3 --max-time 60 --output "$carton_archive" "$CARTON_URL"
+          printf '%s  %s\n' "$CARTON_SHA256" "$carton_archive" | sha256sum --check
+          unset PERL5LIB
+          perl -S cpanm --notest --reinstall "$carton_archive"
+          active_perl_bin="$(perl -MConfig -e 'print $Config{installbin}')"
+          test -x "$active_perl_bin/carton"
+          export PATH="$active_perl_bin:$PATH"
+          printf '%s\n' "$active_perl_bin" >> "$GITHUB_PATH"
+          printf '%s\n' 'PERL5LIB=' >> "$GITHUB_ENV"
+          perl -MCarton -MConfig -e 'die "Unexpected Carton module path\n" unless $INC{"Carton.pm"} eq "$Config{installsitelib}/Carton.pm"'
+          test "$(perl -S carton --version)" = 'carton v1.0.35'
+          perl -S carton --version
+          perl -S carton install --deployment
+      - name: Run PostgreSQL integration tests
+        run: |
+          # The fixture manages an empty Docker configuration and a local socket.
+          export DEVEL_COVER_OPTIONS="-db,$RUNNER_TEMP/postgres-cover,-coverage,statement,branch,-select,^lib/ComputeHub(?:[.]pm|/.*[.]pm)$,-ignore,.,-silent,1,-summary,0"
+          script/ci_postgres_fixture perl -S carton exec -- env PERL5OPT=-MDevel::Cover perl -Ilib script/test_postgres_ci
+      - name: Report advisory coverage
+        if: success() || failure()
+        timeout-minutes: 2
+        continue-on-error: true
+        run: |
+          if ! perl -S carton exec -- perl script/report_coverage postgres "$RUNNER_TEMP/postgres-cover" | tee -a "$GITHUB_STEP_SUMMARY"; then
+            printf '%s\n' 'Advisory coverage data or report unavailable.' | tee -a "$GITHUB_STEP_SUMMARY"
+          fi

@@ -1,0 +1,11 @@
+# Run with --only to select just the policies below.
+severity = 4
+
+# String eval defers parsing and compilation until runtime.
+[BuiltinFunctions::ProhibitStringyEval]
+
+# Keep compile-time checks active.
+[TestingAndDebugging::ProhibitNoStrict]
+
+# Preserve warnings from unexpected runtime behavior.
+[TestingAndDebugging::ProhibitNoWarnings]

@@ -1,0 +1,308 @@
+#!/usr/bin/env perl
+use v5.42;
+use File::Basename qw(basename);
+use File::Path qw(remove_tree);
+use File::Spec ();
+use File::Temp qw(tempdir);
+use FindBin qw($Bin);
+use lib "$Bin/../local/lib/perl5";
+use POSIX qw(setpgid WNOHANG);
+use Time::HiRes qw(sleep);
+
+my $image = 'docker.io/library/postgres:19.0-bookworm@sha256:4c736732289da844c2ab892451adc1a6e376e7d0ac54ca9571a2e1cfd14176a1';
+my $ownership_label = 'org.computehub.ci-fixture';
+my $database = 'computehub_ci';
+my $address = '127.0.0.1';
+my $daemon = $ENV{DOCKER_HOST} // 'unix:///var/run/docker.sock';
+my $child;
+my $phase = 'initialization';
+my $interrupted = 0;
+
+@ARGV or die "Usage: script/ci_postgres_fixture command [args ...]\n";
+$daemon =~ m{\Aunix:///[^\s]+\z} or die "PostgreSQL fixture requires a local Docker socket\n";
+require DBI;
+
+# Ignore inherited libpq and application database settings, including service and password files.
+delete @ENV{grep { /\A(?:PG[A-Z]|DBI_|DB_|TEST_DB_)/ } keys %ENV};
+delete @ENV{qw(DOCKER_CONTEXT DOCKER_CERT_PATH DOCKER_TLS DOCKER_TLS_VERIFY)};
+umask 0077;
+my $root = tempdir('computehub-ci-XXXXXXXX', TMPDIR => 1, CLEANUP => 0);
+my $name = lc basename($root);
+my $server = "$root/server";
+my $tls_config = "$root/openssl.cnf";
+my $log = "$root/output";
+my $input = "$root/input";
+my $null = File::Spec->devnull;
+my @docker = ('docker', '--host', $daemon);
+my $container_requested = 0;
+my $container_started = 0;
+
+# Keep each child in its own process group so timeout and signal handling reaches its workers.
+sub run ($args, $stdin = undef, $stdout = undef, $stderr = undef) {
+    $child = fork;
+    defined $child or die "Unable to start fixture command\n";
+    if ($child == 0) {
+        $SIG{$_} = 'DEFAULT' for qw(ALRM HUP INT TERM);
+        setpgid(0, 0) == 0 or POSIX::_exit(126);
+        open STDIN, '<', $stdin or POSIX::_exit(126) if defined $stdin;
+        open STDOUT, '>', $stdout or POSIX::_exit(126) if defined $stdout;
+        open STDERR, '>', $stderr or POSIX::_exit(126) if defined $stderr;
+        exec { $args->[0] } @$args or POSIX::_exit(127);
+    }
+    setpgid($child, $child);
+    waitpid($child, 0) == $child or die "Unable to wait for fixture command\n";
+    my $status = $?;
+    undef $child;
+    return $status & 127 ? 128 + ($status & 127) : $status >> 8;
+}
+
+sub stop_child ($graceful = 0) {
+    return unless defined $child;
+    my $reaped = 0;
+    if ($graceful) {
+        # Let integration helpers drop their owned schemas before checking for leaks.
+        kill('TERM', -$child) || kill('TERM', $child);
+        for (1 .. 50) {
+            $reaped ||= waitpid($child, WNOHANG) == $child;
+            if ($reaped && !kill(0, -$child)) {
+                undef $child;
+                return;
+            }
+            sleep 0.1;
+        }
+    }
+    # Avoid signaling a potentially reused PID after waitpid has reaped it.
+    kill('KILL', -$child) || (!$reaped && kill('KILL', $child));
+    waitpid($child, 0) unless $reaped;
+    undef $child;
+}
+
+sub quiet ($args, $stdin = $null, $stdout = $null) {
+    return run($args, $stdin, $stdout, $null);
+}
+
+sub checked ($args, $stdin = $null, $stdout = $null) {
+    quiet($args, $stdin, $stdout) == 0 or die "Fixture command failed\n";
+}
+
+sub openssl_step ($operation, $args, $stdout = $null) {
+    $phase = "certificate and password generation ($operation)";
+    local $ENV{OPENSSL_CONF} = $tls_config;
+    my $status = quiet(['openssl', @$args], $null, $stdout);
+    return if $status == 0;
+    # The operation label and status are safe to log. Raw subprocess output stays private.
+    $phase .= " (OpenSSL exit $status)";
+    die "Fixture OpenSSL command failed\n";
+}
+
+sub save ($path, $content) {
+    open my $file, '>', $path or die "Unable to create fixture file\n";
+    print {$file} $content or die "Unable to write fixture file\n";
+    close $file or die "Unable to close fixture file\n";
+}
+
+sub load ($path) {
+    open my $file, '<', $path or die "Unable to read fixture output\n";
+    return do { local $/; <$file> } // '';
+}
+
+sub bootstrap_psql (@args) {
+    return [@docker, 'exec', '--user', 'postgres', '-i', $name,
+        'psql', '-X', '-v', 'ON_ERROR_STOP=1', '-U', 'postgres', @args];
+}
+
+sub connect_tls ($host, $port, $ca, $password) {
+    $ca =~ s/(['\\])/\\$1/g;
+    return DBI->connect("dbi:Pg:host=$host;hostaddr=$address;port=$port;dbname=$database;"
+        . "sslmode=verify-full;sslrootcert='$ca';connect_timeout=3;gssencmode=disable",
+        $database, $password, {RaiseError => 1, PrintError => 0, AutoCommit => 1});
+}
+
+sub reject_tls ($host, $port, $ca, $password, $expected_error) {
+    my $db = eval { connect_tls($host, $port, $ca, $password) };
+    my $error = $@;
+    $db->disconnect if $db;
+    die "Unexpected TLS validation result\n" if $db || $error !~ $expected_error;
+}
+
+$SIG{ALRM} = sub { die "Fixture phase timed out\n" };
+for my $signal (qw(HUP INT TERM)) {
+    $SIG{$signal} = sub { $interrupted = 1; die "Fixture interrupted\n" };
+}
+
+my $exit = 1;
+my $finished = eval {
+    alarm 120;
+    # A caller can supply an empty Docker config directory for a local daemon.
+    # Never let Docker load the default credential configuration or helpers.
+    my $empty_config = defined $ENV{DOCKER_CONFIG} && do {
+        opendir my $directory, $ENV{DOCKER_CONFIG} or die "Cannot open Docker config directory\n";
+        !grep { $_ ne '.' && $_ ne '..' } readdir $directory;
+    };
+    unless ($empty_config) {
+        mkdir "$root/docker" or die "Unable to create private Docker config directory\n";
+        $ENV{DOCKER_CONFIG} = "$root/docker";
+    }
+    $phase = 'Docker availability check';
+    checked([@docker, 'version', '--format', '{{.Server.Version}}']);
+    mkdir $server or die "Unable to create fixture TLS directory\n";
+    $phase = 'certificate and password generation (writing OpenSSL configuration)';
+    # OpenSSL builds differ in how -addext interacts with ambient extensions.
+    # Supply the complete profiles so the fixture alone defines its CA and server certificates.
+    save($tls_config, <<'CNF');
+[req]
+distinguished_name = subject
+
+[subject]
+commonName = Common Name
+
+[fixture_ca]
+basicConstraints = critical,CA:TRUE
+keyUsage = critical,keyCertSign
+
+[fixture_server]
+basicConstraints = critical,CA:FALSE
+subjectAltName = DNS:localhost
+extendedKeyUsage = serverAuth
+CNF
+    for my $authority (qw(ca unrelated)) {
+        openssl_step("$authority authority certificate", ['req', '-new', '-x509', '-newkey', 'rsa:2048', '-nodes',
+            '-days', '1', '-subj', "/CN=ComputeHub CI $authority", '-extensions', 'fixture_ca',
+            '-keyout', "$root/$authority.key", '-out', "$root/$authority.crt"]);
+    }
+    openssl_step('localhost certificate request', ['req', '-new', '-newkey', 'rsa:2048', '-nodes',
+        '-subj', '/CN=localhost', '-keyout', "$server/server.key", '-out', "$root/server.csr"]);
+    openssl_step('localhost certificate signing', ['x509', '-req', '-in', "$root/server.csr", '-CA', "$root/ca.crt",
+        '-CAkey', "$root/ca.key", '-CAcreateserial', '-days', '1', '-extfile', $tls_config, '-extensions', 'fixture_server',
+        '-out', "$server/server.crt"]);
+    openssl_step('bootstrap password', ['rand', '-hex', '32'], "$server/bootstrap-password");
+    openssl_step('test role password', ['rand', '-hex', '32'], $input);
+    $phase = 'certificate and password generation (preparing test role password input)';
+    my $password = load($input);
+    chomp $password;
+    $password =~ /\A[0-9a-f]{64}\z/ or die "Invalid generated test password\n";
+    save($input, "$password\n$password\n");
+
+    # The bootstrap role is reachable only from the postgres OS account's Unix socket.
+    # Docker NAT peers can reach only the test database as the dedicated TLS login.
+    save("$server/pg_hba.conf", <<'HBA');
+local   all           postgres       peer
+hostssl computehub_ci computehub_ci  all   scram-sha-256
+HBA
+    $phase = 'Docker container start';
+    $container_requested = 1;
+    checked([@docker, 'create', '--name', $name, '--label', "$ownership_label=$name",
+        '--publish', "${address}::5432", '--env', 'POSTGRES_PASSWORD_FILE=/fixture/bootstrap-password',
+        $image, 'sh', '-ec', <<'SH']);
+chown postgres:postgres /fixture /fixture/server.key /fixture/server.crt /fixture/pg_hba.conf
+exec docker-entrypoint.sh postgres -c listen_addresses='*' -c ssl=on \
+    -c ssl_cert_file=/fixture/server.crt -c ssl_key_file=/fixture/server.key \
+    -c hba_file=/fixture/pg_hba.conf
+SH
+    checked([@docker, 'cp', $server, "$name:/fixture"]);
+    $container_started = 1;
+    checked([@docker, 'start', $name]);
+    checked([@docker, 'port', $name, '5432/tcp'], $null, $log);
+    my ($port) = load($log) =~ /\A127\.0\.0\.1:([0-9]{1,5})\s*\z/;
+    defined $port && $port > 0 && $port <= 65535 or die "Invalid loopback port assignment\n";
+
+    $phase = 'PostgreSQL readiness';
+    while (1) {
+        # The image's init server also accepts Unix sockets, but only the final server listens on TCP.
+        last if quiet(bootstrap_psql('-d', 'postgres', '-Atc',
+            q{SELECT current_setting('listen_addresses') <> ''}), $null, $log) == 0 && load($log) eq "t\n";
+        sleep 1;
+    }
+    $phase = 'dedicated database and role creation';
+    checked(bootstrap_psql('-d', 'postgres', '-c', 'CREATE DATABASE computehub_ci', '-c', <<'SQL'));
+CREATE ROLE computehub_ci LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;
+REVOKE ALL ON DATABASE computehub_ci FROM PUBLIC;
+GRANT CONNECT, CREATE ON DATABASE computehub_ci TO computehub_ci;
+SQL
+    checked(bootstrap_psql('-d', 'postgres', '-c', '\password computehub_ci'), $input);
+    unlink $input or die "Unable to remove bootstrap input\n";
+
+    $phase = 'TLS and role preflight';
+    my $ca = "$root/ca.crt";
+    my $db = connect_tls('localhost', $port, $ca, $password);
+    my ($permitted) = $db->selectrow_array(<<'SQL');
+SELECT CASE WHEN current_database() = 'computehub_ci' AND current_user = 'computehub_ci'
+    AND NOT (r.rolsuper OR r.rolcreatedb OR r.rolcreaterole OR r.rolreplication OR r.rolbypassrls)
+    AND s.ssl AND has_database_privilege(current_database(), 'CREATE')
+    AND NOT has_database_privilege(current_database(), 'TEMP')
+    AND NOT has_schema_privilege('public', 'CREATE') THEN 1 ELSE 0 END
+FROM pg_catalog.pg_roles r JOIN pg_catalog.pg_stat_ssl s ON s.pid = pg_backend_pid()
+WHERE r.rolname = current_user
+SQL
+    $permitted or die "Unexpected role, database, or privileges\n";
+    $db->begin_work;
+    $db->do('CREATE SCHEMA computehub_ci_preflight');
+    $db->rollback;
+    $db->disconnect;
+    reject_tls('wrong.invalid', $port, $ca, $password, qr/does not match host name/i);
+    reject_tls('localhost', $port, "$root/unrelated.crt", $password, qr/certificate verify failed/i);
+    say 'PostgreSQL fixture preflight passed (verify-full, wrong hostname rejected, wrong CA rejected, restricted role verified)';
+
+    local @ENV{qw(DB_NAME TEST_DB_HOST TEST_DB_HOSTADDR TEST_DB_PORT TEST_DB_NAME TEST_DB_USER
+        TEST_DB_SSLMODE TEST_DB_SSLROOTCERT TEST_DB_PASSWORD COMPUTEHUB_RUN_PG_TESTS PGCONNECT_TIMEOUT)} =
+        ('computehub_ci_demo_placeholder', 'localhost', $address, $port, $database, $database,
+            'verify-full', $ca, $password, '1', '3');
+    $phase = 'test command';
+    alarm 600;
+    $exit = run(\@ARGV);
+    1;
+};
+# Teardown has its own deadlines and runs after failures as well as successful tests.
+$SIG{$_} = 'IGNORE' for qw(HUP INT TERM);
+alarm 0;
+if (!$finished) {
+    warn 'PostgreSQL fixture ' . ($interrupted ? 'interrupted' : 'failed') . " during $phase\n";
+    $exit = 1;
+}
+stop_child($phase eq 'test command');
+if ($container_started) {
+    my $postflight = eval {
+        alarm 30;
+        checked(bootstrap_psql('-d', $database, '-Atc', <<'SQL'), $null, $log);
+SET statement_timeout = '5s';
+SELECT (SELECT count(*) FROM pg_catalog.pg_namespace
+        WHERE left(nspname, 3) <> 'pg_' AND nspname NOT IN ('public', 'information_schema')),
+       (SELECT count(*) FROM pg_catalog.pg_tables WHERE schemaname = 'public');
+SQL
+        my ($schemas, $tables) = load($log) =~ /(?:\A|\n)([0-9]+)\|([0-9]+)\n\z/;
+        defined $schemas or die "Invalid postflight result\n";
+        say "PostgreSQL fixture postflight (fixture schemas=$schemas, public tables=$tables)";
+        $schemas == 0 && $tables == 0;
+    };
+    alarm 0;
+    unless ($postflight) {
+        warn "PostgreSQL fixture postflight failed\n";
+        $exit = 1;
+    }
+    stop_child();
+}
+if ($container_requested) {
+    my $removed = eval {
+        alarm 30;
+        checked([@docker, 'ps', '-aq', '--no-trunc', '--filter', "label=$ownership_label=$name"], $null, $log);
+        my $id = load($log);
+        chomp $id;
+        if (length $id) {
+            $id =~ /\A[0-9a-f]{64}\z/ or die "Invalid fixture container ID\n";
+            checked([@docker, 'rm', '-fv', $id]);
+        }
+        1;
+    };
+    alarm 0;
+    unless ($removed) {
+        warn "PostgreSQL fixture container cleanup could not be confirmed\n";
+        $exit = 1;
+    }
+    stop_child();
+}
+remove_tree($root, {error => \my $cleanup_errors});
+if (@$cleanup_errors) {
+    warn "PostgreSQL fixture temporary files could not be removed\n";
+    $exit = 1;
+}
+exit $exit;

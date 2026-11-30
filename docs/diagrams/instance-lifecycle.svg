@@ -1,0 +1,74 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 553" role="img" aria-labelledby="title desc">
+  <title id="title">Managed instance lifecycle</title>
+  <desc id="desc">Provision creates a provisioning instance and settles stopped. Start moves stopped through starting to running. Stop moves running through stopping to stopped. Reboot moves running through rebooting to running. Delete is accepted from stopped, running, or error and settles released. Uncertain deletion keeps capacity allocated.</desc>
+  <style>
+    text { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif; }
+    .h1 { font-size: 34px; font-weight: 750; letter-spacing: -.65px; }
+    .subtitle { font-size: 17px; fill: #d9e5eb; }
+    .h2 { font-size: 19px; font-weight: 700; fill: #142840; }
+    .body { font-size: 17px; font-weight: 500; }
+    .small { font-size: 15px; fill: #40556b; }
+    .label { font-size: 14px; font-weight: 700; letter-spacing: .8px; fill: #40556b; }
+    .mono { font-size: 16px; font-weight: 600; font-family: "SFMono-Regular", Consolas, "Liberation Mono", monospace; }
+    .value { font-size: 27px; font-weight: 750; }
+    .tick { font-size: 14px; fill: #40556b; }
+  </style>
+  <defs>
+    <marker id="arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="8" markerHeight="8" orient="auto" markerUnits="userSpaceOnUse"><path d="M0 0L8 4L0 8Z" fill="#08695e"/></marker>
+  </defs>
+  <g fill="#142840">
+    <rect x="0" y="0" width="960" height="553" rx="0" fill="#f2f6f7" stroke="none"/>
+    <rect x="0" y="0" width="960" height="106" rx="0" fill="#142840" stroke="none"/>
+    <rect x="0" y="103" width="960" height="3" rx="0" fill="#159783" stroke="none"/>
+    <text x="36" y="46" class="h1" text-anchor="start" fill="white">Managed instance lifecycle</text>
+    <text x="37" y="77" class="subtitle" text-anchor="start">One active operation per instance. State transitions settle asynchronously.</text>
+    <text x="52" y="153" class="label" text-anchor="start">ACTION</text>
+    <text x="250" y="153" class="label" text-anchor="start">VALID FROM</text>
+    <text x="489" y="153" class="label" text-anchor="start">DURING WORK</text>
+    <text x="751" y="153" class="label" text-anchor="start">ON SUCCESS</text>
+    <rect x="36" y="167" width="888" height="46" rx="6" fill="white" stroke="#c9d7df"/>
+    <text x="52" y="196" class="mono" text-anchor="start">provision</text>
+    <text x="250" y="196" class="body" text-anchor="start">New instance</text>
+    <rect x="468" y="174" width="174" height="32" rx="6" fill="#e5edf2" stroke="none"/>
+    <text x="555" y="195" class="mono" text-anchor="middle">provisioning</text>
+    <rect x="712" y="174" width="172" height="32" rx="6" fill="#e0f1ec" stroke="none"/>
+    <text x="798" y="195" class="mono" text-anchor="middle" fill="#08695e">stopped</text>
+    <path d="M650 190H701" fill="none" stroke="#08695e" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)"/>
+    <rect x="36" y="219" width="888" height="46" rx="6" fill="white" stroke="#c9d7df"/>
+    <text x="52" y="248" class="mono" text-anchor="start">start</text>
+    <text x="250" y="248" class="mono" text-anchor="start">stopped</text>
+    <rect x="468" y="226" width="174" height="32" rx="6" fill="#e5edf2" stroke="none"/>
+    <text x="555" y="247" class="mono" text-anchor="middle">starting</text>
+    <rect x="712" y="226" width="172" height="32" rx="6" fill="#e0f1ec" stroke="none"/>
+    <text x="798" y="247" class="mono" text-anchor="middle" fill="#08695e">running</text>
+    <path d="M650 242H701" fill="none" stroke="#08695e" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)"/>
+    <rect x="36" y="271" width="888" height="46" rx="6" fill="white" stroke="#c9d7df"/>
+    <text x="52" y="300" class="mono" text-anchor="start">stop</text>
+    <text x="250" y="300" class="mono" text-anchor="start">running</text>
+    <rect x="468" y="278" width="174" height="32" rx="6" fill="#e5edf2" stroke="none"/>
+    <text x="555" y="299" class="mono" text-anchor="middle">stopping</text>
+    <rect x="712" y="278" width="172" height="32" rx="6" fill="#e0f1ec" stroke="none"/>
+    <text x="798" y="299" class="mono" text-anchor="middle" fill="#08695e">stopped</text>
+    <path d="M650 294H701" fill="none" stroke="#08695e" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)"/>
+    <rect x="36" y="323" width="888" height="46" rx="6" fill="white" stroke="#c9d7df"/>
+    <text x="52" y="352" class="mono" text-anchor="start">reboot</text>
+    <text x="250" y="352" class="mono" text-anchor="start">running</text>
+    <rect x="468" y="330" width="174" height="32" rx="6" fill="#e5edf2" stroke="none"/>
+    <text x="555" y="351" class="mono" text-anchor="middle">rebooting</text>
+    <rect x="712" y="330" width="172" height="32" rx="6" fill="#e0f1ec" stroke="none"/>
+    <text x="798" y="351" class="mono" text-anchor="middle" fill="#08695e">running</text>
+    <path d="M650 346H701" fill="none" stroke="#08695e" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)"/>
+    <rect x="36" y="375" width="888" height="46" rx="6" fill="white" stroke="#c9d7df"/>
+    <text x="52" y="404" class="mono" text-anchor="start">delete</text>
+    <text x="250" y="404" class="mono" style="font-size:15px" text-anchor="start">stopped, running, error</text>
+    <rect x="468" y="382" width="174" height="32" rx="6" fill="#e5edf2" stroke="none"/>
+    <text x="555" y="403" class="mono" text-anchor="middle">deleting</text>
+    <rect x="712" y="382" width="172" height="32" rx="6" fill="#e0f1ec" stroke="none"/>
+    <text x="798" y="403" class="mono" text-anchor="middle" fill="#08695e">released</text>
+    <path d="M650 398H701" fill="none" stroke="#08695e" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)"/>
+    <rect x="36" y="442" width="888" height="84" rx="12" fill="#fff0d9" stroke="none"/>
+    <text x="53" y="469" class="h2" text-anchor="start">Failure and capacity accounting</text>
+    <text x="53" y="493" class="small" text-anchor="start">A confirmed unchanged start, stop or reboot restores the prior state. Other failures can set error.</text>
+    <text x="53" y="514" class="small" text-anchor="start">Capacity is freed after a successful delete or a failed provision confirmed absent.</text>
+  </g>
+</svg>

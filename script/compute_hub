@@ -1,0 +1,8 @@
+#!/usr/bin/env perl
+use v5.42;
+use FindBin qw($Bin);
+use lib "$Bin/../lib";
+use Mojolicious::Commands;
+
+$ENV{MOJO_LISTEN} ||= 'http://127.0.0.1:3000';
+Mojolicious::Commands->start_app('ComputeHub');

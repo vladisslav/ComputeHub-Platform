@@ -1,0 +1,50 @@
+#!/usr/bin/env perl
+use v5.42;
+use FindBin qw($Bin);
+use lib "$Bin/../t/lib";
+use ComputeHub::Test::PostgresCI qw(run_test_file);
+
+die "Usage: perl script/test_postgres_ci\n" if @ARGV;
+
+my @required = qw(migrations.t resources.t lifecycle.t lifecycle_minion.t);
+my %required_cases = (
+    'migrations.t' => ['one pending or running operation per instance'],
+    'lifecycle.t' => [
+        'an expired claim is rejected before its fence is replaced',
+        'recovery reconciles a receipt from an in-flight simulator transaction',
+    ],
+);
+my @optional = (
+    ['lifecycle_process.t', 'COMPUTEHUB_RUN_PROCESS_TESTS'],
+    ['postgres_faults.t',    'COMPUTEHUB_RUN_PG_FAULT_TESTS'],
+    ['lifecycle_load.t',     'COMPUTEHUB_RUN_LOAD_TESTS'],
+    ['lifecycle_reload.t',   'COMPUTEHUB_RUN_LOAD_TESTS'],
+);
+
+my $failed = 0;
+for my $file (@required) {
+    my $path = "t/integration/$file";
+    my $cases = $required_cases{$file} // [];
+    my $result = run_test_file($path, $cases);
+    my @problems = @{$result->{problems}};
+    my $case_results = $result->{cases} // {};
+    push @problems, 'required case did not pass' if grep { !$case_results->{$_} } @$cases;
+    my $status = @problems ? 'FAIL' : 'PASS';
+    print "$status $path (executed=$result->{executed}, skipped=$result->{skipped})";
+    print ' - ', join(', ', @problems) if @problems;
+    print "\n";
+    # Print the fixed labels from this runner, never raw TAP descriptions.
+    for my $case (@$cases) {
+        my $case_status = $case_results->{$case} ? 'PASS' : 'FAIL';
+        print "  $case_status $case\n";
+    }
+    $failed = 1 if @problems;
+}
+
+print "Optional drills omitted from the required run\n";
+for my $drill (@optional) {
+    my ($file, $opt_in) = @$drill;
+    print "  t/integration/$file ($opt_in=1)\n";
+}
+
+exit $failed;

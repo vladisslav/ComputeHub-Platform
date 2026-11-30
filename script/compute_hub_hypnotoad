@@ -1,0 +1,15 @@
+use v5.42;
+use FindBin qw($Bin);
+use lib "$Bin/../lib";
+use ComputeHub;
+
+my $app = ComputeHub->new;
+
+# Bind inside the container network. Keep the PID on the writable tmpfs.
+$app->config->{hypnotoad} = {
+    listen => ['http://0.0.0.0:3000'],
+    pid_file => '/tmp/compute-hub-hypnotoad.pid',
+    workers => 2,
+};
+
+$app;

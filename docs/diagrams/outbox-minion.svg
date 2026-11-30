@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 559" role="img" aria-labelledby="title desc">
+  <title id="title">Outbox delivery and worker recovery</title>
+  <desc id="desc">The API transaction records the instance transition and durable outbox intent. The dispatcher tracks delivery generation and submits a single-attempt Minion job. The worker matches the generation and job and commits a lease and fencing token. The provider simulator stores effect and receipt together. Finalization checks the fence, and a later worker can reconcile the receipt.</desc>
+  <style>
+    text { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif; }
+    .h1 { font-size: 34px; font-weight: 750; letter-spacing: -.65px; }
+    .subtitle { font-size: 17px; fill: #d9e5eb; }
+    .h2 { font-size: 19px; font-weight: 700; fill: #142840; }
+    .body { font-size: 17px; font-weight: 500; }
+    .small { font-size: 15px; fill: #40556b; }
+    .label { font-size: 14px; font-weight: 700; letter-spacing: .8px; fill: #40556b; }
+    .mono { font-size: 16px; font-weight: 600; font-family: "SFMono-Regular", Consolas, "Liberation Mono", monospace; }
+    .value { font-size: 27px; font-weight: 750; }
+    .tick { font-size: 14px; fill: #40556b; }
+  </style>
+  <defs>
+    <marker id="arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="8" markerHeight="8" orient="auto" markerUnits="userSpaceOnUse"><path d="M0 0L8 4L0 8Z" fill="#08695e"/></marker>
+  </defs>
+  <g fill="#142840">
+    <rect x="0" y="0" width="960" height="559" rx="0" fill="#f2f6f7" stroke="none"/>
+    <rect x="0" y="0" width="960" height="106" rx="0" fill="#142840" stroke="none"/>
+    <rect x="0" y="103" width="960" height="3" rx="0" fill="#159783" stroke="none"/>
+    <text x="36" y="46" class="h1" text-anchor="start" fill="white">Outbox delivery and worker recovery</text>
+    <text x="37" y="77" class="subtitle" text-anchor="start">PostgreSQL owns operation state and receipts. Minion delivers jobs.</text>
+    <text x="36" y="141" class="label" text-anchor="start">ACCEPT AND DELIVER</text>
+    <rect x="36" y="155" width="401" height="96" rx="12" fill="white" stroke="#c9d7df"/>
+    <text x="54" y="185" class="h2" text-anchor="start">API transaction</text>
+    <text x="54" y="208" class="small" text-anchor="start">Instance transition, operation, idempotency record,</text>
+    <text x="54" y="229" class="small" text-anchor="start">audit event and outbox intent commit together.</text>
+    <rect x="523" y="155" width="401" height="96" rx="12" fill="white" stroke="#c9d7df"/>
+    <text x="541" y="185" class="h2" text-anchor="start">Dispatch through Minion</text>
+    <text x="541" y="208" class="small" text-anchor="start">Send a single-attempt job for the current generation.</text>
+    <text x="541" y="229" class="small" text-anchor="start">Persist delivery progress in PostgreSQL.</text>
+    <path d="M437 203H523" fill="none" stroke="#08695e" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)"/>
+    <text x="36" y="292" class="label" text-anchor="start">CLAIM AND SETTLE</text>
+    <rect x="523" y="306" width="401" height="96" rx="12" fill="#e0f1ec" stroke="#c9d7df"/>
+    <text x="541" y="336" class="h2" text-anchor="start">Claim worker lease</text>
+    <text x="541" y="359" class="small" text-anchor="start">Match the delivery generation and job. Commit the</text>
+    <text x="541" y="380" class="small" text-anchor="start">30-second lease and fencing token in PostgreSQL.</text>
+    <rect x="36" y="306" width="401" height="96" rx="12" fill="#e0f1ec" stroke="#c9d7df"/>
+    <text x="54" y="336" class="h2" text-anchor="start">Apply effect and finalize</text>
+    <text x="54" y="359" class="small" text-anchor="start">Simulator validates lease and fence, then commits</text>
+    <text x="54" y="380" class="small" text-anchor="start">effect and receipt together. Finalization rechecks fence.</text>
+    <path d="M723 251V306" fill="none" stroke="#08695e" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)"/>
+    <path d="M523 354H437" fill="none" stroke="#08695e" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)"/>
+    <rect x="36" y="431" width="888" height="102" rx="12" fill="#e5edf2" stroke="none"/>
+    <text x="53" y="460" class="h2" text-anchor="start">Recovery uses durable state</text>
+    <text x="53" y="484" class="small" text-anchor="start">An unclaimed active job can be replaced with a new generation. A later valid worker can recover</text>
+    <text x="53" y="505" class="small" text-anchor="start">a committed simulator receipt. Provider retries use new outbox intents.</text>
+  </g>
+</svg>

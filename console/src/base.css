@@ -1,0 +1,9 @@
+@import "tailwindcss" source(none);
+@source "./ui";
+
+html { min-width: 320px; }
+html, body, #root { min-height: 100%; margin: 0; }
+body { font-family: system-ui, -apple-system, sans-serif; }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { scroll-behavior: auto !important; animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+}
